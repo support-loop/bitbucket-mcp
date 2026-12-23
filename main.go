@@ -1,8 +1,8 @@
-// Golang project template
+// Bitbucket MCP API
 //
-//	@title			Project API
+//	@title			Bitbucket MCP API
 //	@version		1.0.0
-//	@description	Project API documentation
+//	@description	Read-only Bitbucket MCP server API documentation
 //
 //	@contact.name	API Support
 //	@contact.url	https://github.com/capcom6
@@ -19,9 +19,9 @@ import (
 	"runtime"
 	"strconv"
 
-	"github.com/capcom6/go-project-template/internal"
 	"github.com/go-core-fx/healthfx"
 	"github.com/samber/lo"
+	"github.com/support-loop/bitbucket-mcp/internal"
 )
 
 //go:generate swag init --parseDependency --outputTypes go -g ./main.go -o ./internal/server/docs

@@ -1,9 +1,6 @@
 package server
 
 import (
-	"github.com/capcom6/go-project-template/internal/server/docs"
-	"github.com/capcom6/go-project-template/internal/server/handlers/example"
-	"github.com/capcom6/go-project-template/internal/server/handlers/webhook"
 	"github.com/go-core-fx/fiberfx"
 	"github.com/go-core-fx/fiberfx/handler"
 	"github.com/go-core-fx/fiberfx/health"
@@ -11,6 +8,8 @@ import (
 	"github.com/go-core-fx/fiberfx/validation"
 	"github.com/go-core-fx/logger"
 	"github.com/gofiber/fiber/v3"
+	"github.com/support-loop/bitbucket-mcp/internal/server/docs"
+	mcphandler "github.com/support-loop/bitbucket-mcp/internal/server/handlers/mcp"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 )
@@ -37,8 +36,7 @@ func Module() fx.Option {
 		),
 
 		fx.Provide(
-			fx.Annotate(example.New, fx.ResultTags(`group:"handlers"`)),
-			fx.Annotate(webhook.New, fx.ResultTags(`group:"handlers"`)),
+			fx.Annotate(mcphandler.New, fx.ResultTags(`group:"handlers"`)),
 			fx.Private,
 		),
 
