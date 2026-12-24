@@ -197,3 +197,33 @@ func TestGetRepositoryNotFound(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
 }
+
+func TestListRepositoriesRejectsMissingEnvelope(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, `{"pagelen": 10, "page": 1, "size": 0}`)
+	}))
+	defer srv.Close()
+
+	client := newTestClient(t, srv.URL+"/2.0/")
+	_, err := client.ListRepositories(context.Background(), "evotor", bitbucket.RepositoryListQuery{})
+	if !errors.Is(err, bitbucket.ErrUpstream) {
+		t.Fatalf("error = %v, want ErrUpstream for missing values envelope", err)
+	}
+}
+
+func TestGetRepositoryRejectsEmptyBody(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, `{}`)
+	}))
+	defer srv.Close()
+
+	client := newTestClient(t, srv.URL+"/2.0/")
+	_, err := client.GetRepository(context.Background(), "evotor", "evotorretail")
+	if !errors.Is(err, bitbucket.ErrUpstream) {
+		t.Fatalf("error = %v, want ErrUpstream for empty repository body", err)
+	}
+}

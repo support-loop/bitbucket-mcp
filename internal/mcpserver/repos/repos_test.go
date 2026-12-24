@@ -270,6 +270,14 @@ func TestToolValidationErrorsNeverCallUpstream(t *testing.T) {
 
 	var calls atomic.Int32
 
+	// Cleanups run after all (parallel) subtests complete, so the counter
+	// read here sees every subtest's upstream traffic.
+	t.Cleanup(func() {
+		if got := calls.Load(); got != 0 {
+			t.Errorf("upstream calls = %d, want 0 for validation failures", got)
+		}
+	})
+
 	handler := func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusOK)
@@ -310,10 +318,6 @@ func TestToolValidationErrorsNeverCallUpstream(t *testing.T) {
 				t.Fatalf("error text = %q, want substring %q", got, tt.want)
 			}
 		})
-	}
-
-	if got := calls.Load(); got != 0 {
-		t.Fatalf("upstream calls = %d, want 0 for validation failures", got)
 	}
 }
 

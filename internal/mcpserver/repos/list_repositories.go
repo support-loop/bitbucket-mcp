@@ -17,6 +17,8 @@ const (
 	pagelenMin      = 1
 	pagelenMax      = 100
 	pageMin         = 1
+	defaultPagelen  = 25
+	defaultPage     = 1
 )
 
 type listRepositoriesInput struct {
@@ -118,10 +120,20 @@ func (t *Tool) handleListRepositories(
 		}, nil
 	}
 
+	page := in.Page
+	if page == nil {
+		page = new(defaultPage)
+	}
+
+	pagelen := in.Pagelen
+	if pagelen == nil {
+		pagelen = new(defaultPagelen)
+	}
+
 	result, err := t.client.ListRepositories(ctx, in.Workspace, bitbucket.RepositoryListQuery{
 		PaginationOptions: bitbucket.PaginationOptions{
-			Page:    in.Page,
-			Pagelen: in.Pagelen,
+			Page:    page,
+			Pagelen: pagelen,
 		},
 		Q:    in.Q,
 		Role: in.Role,

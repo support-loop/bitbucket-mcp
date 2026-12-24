@@ -2,6 +2,7 @@ package bitbucket
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 )
 
@@ -19,6 +20,12 @@ func (c *Client) ListRepositories(
 	info, err := c.doGet(ctx, withQuery(path, q.ToQuery()), &envelope)
 	if err != nil {
 		return ListResult[Repository]{}, err
+	}
+
+	// A 200 without the values key is a broken envelope, not an empty page;
+	// an explicit empty list (values: []) decodes to a non-nil slice.
+	if envelope.Values == nil {
+		return ListResult[Repository]{}, fmt.Errorf("%w: missing values in list envelope", ErrUpstream)
 	}
 
 	items := make([]Repository, 0, len(envelope.Values))
@@ -45,6 +52,11 @@ func (c *Client) GetRepository(ctx context.Context, workspace, repoSlug string) 
 
 	if _, err := c.doGet(ctx, path, &dto); err != nil {
 		return Repository{}, err
+	}
+
+	// A 200 with an empty body is broken upstream, not a repository.
+	if dto.Slug == "" {
+		return Repository{}, fmt.Errorf("%w: empty repository response", ErrUpstream)
 	}
 
 	return newRepository(dto), nil

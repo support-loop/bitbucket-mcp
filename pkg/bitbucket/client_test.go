@@ -91,6 +91,30 @@ func TestErrorTaxonomy(t *testing.T) {
 	}
 }
 
+func TestRetryAfterHTTPDate(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", time.Now().Add(30*time.Second).UTC().Format(http.TimeFormat))
+		writeJSON(w, http.StatusTooManyRequests, `{"type":"error","error":{"message":"slow down"}}`)
+	}))
+	defer srv.Close()
+
+	client := newTestClient(t, srv.URL+"/2.0/")
+	_, err := client.ListRepositories(context.Background(), "evotor", bitbucket.RepositoryListQuery{})
+	if !errors.Is(err, bitbucket.ErrRateLimited) {
+		t.Fatalf("error = %v, want ErrRateLimited", err)
+	}
+
+	info, ok := bitbucket.AsRateLimit(err)
+	if !ok {
+		t.Fatal("AsRateLimit not found for HTTP-date Retry-After")
+	}
+	if info.RetryAfter <= 25*time.Second || info.RetryAfter > 30*time.Second {
+		t.Fatalf("RetryAfter = %s, want within (25s, 30s]", info.RetryAfter)
+	}
+}
+
 func TestNetworkErrorIsUpstream(t *testing.T) {
 	t.Parallel()
 

@@ -97,12 +97,20 @@ func parseRateLimit(headers http.Header) RateLimitInfo {
 		return RateLimitInfo{RetryAfter: 0}
 	}
 
-	seconds, err := strconv.Atoi(raw)
-	if err != nil || seconds < 0 {
-		return RateLimitInfo{RetryAfter: 0}
+	if seconds, err := strconv.Atoi(raw); err == nil {
+		if seconds < 0 {
+			return RateLimitInfo{RetryAfter: 0}
+		}
+
+		return RateLimitInfo{RetryAfter: time.Duration(seconds) * time.Second}
 	}
 
-	return RateLimitInfo{RetryAfter: time.Duration(seconds) * time.Second}
+	// Retry-After also accepts an HTTP date; past dates mean "retry now".
+	if when, err := http.ParseTime(raw); err == nil {
+		return RateLimitInfo{RetryAfter: max(time.Until(when), 0)}
+	}
+
+	return RateLimitInfo{RetryAfter: 0}
 }
 
 func withQuery(path string, values url.Values) string {
