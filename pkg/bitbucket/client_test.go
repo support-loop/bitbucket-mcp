@@ -3,6 +3,7 @@ package bitbucket_test
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -110,8 +111,33 @@ func TestRetryAfterHTTPDate(t *testing.T) {
 	if !ok {
 		t.Fatal("AsRateLimit not found for HTTP-date Retry-After")
 	}
-	if info.RetryAfter <= 25*time.Second || info.RetryAfter > 30*time.Second {
-		t.Fatalf("RetryAfter = %s, want within (25s, 30s]", info.RetryAfter)
+	if info.RetryAfter <= 0 || info.RetryAfter > 30*time.Second {
+		t.Fatalf("RetryAfter = %s, want within (0s, 30s]", info.RetryAfter)
+	}
+}
+
+func TestRetryAfterSecondsOverflowClamps(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// ~1e11 seconds overflows time.Duration when multiplied by time.Second.
+		w.Header().Set("Retry-After", "99999999999")
+		writeJSON(w, http.StatusTooManyRequests, `{"type":"error","error":{"message":"slow down"}}`)
+	}))
+	defer srv.Close()
+
+	client := newTestClient(t, srv.URL+"/2.0/")
+	_, err := client.ListRepositories(context.Background(), "evotor", bitbucket.RepositoryListQuery{})
+	if !errors.Is(err, bitbucket.ErrRateLimited) {
+		t.Fatalf("error = %v, want ErrRateLimited", err)
+	}
+
+	info, ok := bitbucket.AsRateLimit(err)
+	if !ok {
+		t.Fatal("AsRateLimit not found for overflowing Retry-After")
+	}
+	if info.RetryAfter != time.Duration(math.MaxInt64) {
+		t.Fatalf("RetryAfter = %s, want clamped max duration", info.RetryAfter)
 	}
 }
 

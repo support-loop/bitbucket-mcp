@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -100,6 +101,12 @@ func parseRateLimit(headers http.Header) RateLimitInfo {
 	if seconds, err := strconv.Atoi(raw); err == nil {
 		if seconds < 0 {
 			return RateLimitInfo{RetryAfter: 0}
+		}
+
+		// Bound before converting: seconds * time.Second overflows
+		// time.Duration above ~9.2e9.
+		if int64(seconds) > int64(math.MaxInt64/time.Second) {
+			return RateLimitInfo{RetryAfter: time.Duration(math.MaxInt64)}
 		}
 
 		return RateLimitInfo{RetryAfter: time.Duration(seconds) * time.Second}
