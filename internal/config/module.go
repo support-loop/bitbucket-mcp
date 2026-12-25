@@ -4,6 +4,7 @@ import (
 	"github.com/go-core-fx/fiberfx"
 	"github.com/go-core-fx/fiberfx/openapi"
 	"github.com/go-core-fx/httpfx"
+	"github.com/support-loop/bitbucket-mcp/internal/mcpserver/repos"
 	"github.com/support-loop/bitbucket-mcp/pkg/bitbucket"
 	"go.uber.org/fx"
 )
@@ -46,6 +47,11 @@ func Module() fx.Option {
 				return bitbucket.Config{
 					Token:   cfg.Bitbucket.Token,
 					BaseURL: cfg.Bitbucket.BaseURL,
+				}
+			},
+			func(cfg Config) repos.Config {
+				return repos.Config{
+					DefaultWorkspace: cfg.Bitbucket.Workspace,
 				}
 			},
 		),

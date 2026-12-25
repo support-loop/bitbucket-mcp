@@ -43,11 +43,12 @@ type httpClientTLSConfig struct {
 }
 
 // bitbucketConfig is the raw form of bitbucket.Config, structured like
-// httpClientConfig and mapped to the module-owned type by config.Module.
+// httpClientConfig and mapped to the module-owned types by config.Module.
 // Token is a secret and is never logged.
 type bitbucketConfig struct {
-	Token   string `koanf:"token"`
-	BaseURL string `koanf:"base_url"`
+	Token     string `koanf:"token"`
+	BaseURL   string `koanf:"base_url"`
+	Workspace string `koanf:"workspace"`
 }
 
 // Config is the raw application configuration loaded from env and optional YAML.
@@ -85,8 +86,9 @@ func Default() Config {
 		},
 
 		Bitbucket: bitbucketConfig{
-			Token:   "",
-			BaseURL: "",
+			Token:     "",
+			BaseURL:   "",
+			Workspace: "",
 		},
 	}
 }

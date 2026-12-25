@@ -22,20 +22,18 @@ const (
 )
 
 type listRepositoriesInput struct {
-	Workspace string  `json:"workspace"         jsonschema:"Bitbucket workspace slug, e.g. evotor"`
-	Q         *string `json:"q,omitempty"       jsonschema:"filter expression, e.g. name~\"retail\"; empty returns all repositories"`
-	Role      *string `json:"role,omitempty"    jsonschema:"filter by access role: owner, admin, contributor or member; empty returns all roles"`
-	Sort      *string `json:"sort,omitempty"    jsonschema:"sort order, e.g. -updated_on (newest first) or name; empty uses the API default"`
-	Pagelen   *int    `json:"pagelen,omitempty" jsonschema:"page size between 1 and 100; empty uses 25"`
-	Page      *int    `json:"page,omitempty"    jsonschema:"page number, at least 1; empty uses 1"`
+	Workspace *string `json:"workspace,omitempty" jsonschema:"Bitbucket workspace slug, e.g. evotor; empty uses the configured default workspace"`
+	Q         *string `json:"q,omitempty"         jsonschema:"filter expression, e.g. name~\"retail\"; empty returns all repositories"`
+	Role      *string `json:"role,omitempty"      jsonschema:"filter by access role: owner, admin, contributor or member; empty returns all roles"`
+	Sort      *string `json:"sort,omitempty"      jsonschema:"sort order, e.g. -updated_on (newest first) or name; empty uses the API default"`
+	Pagelen   *int    `json:"pagelen,omitempty"   jsonschema:"page size between 1 and 100; empty uses 25"`
+	Page      *int    `json:"page,omitempty"      jsonschema:"page number, at least 1; empty uses 1"`
 }
 
 // Validate rejects invalid list_repositories input before any HTTP call. Empty
-// optional strings mean "absent" and are accepted.
+// optional strings mean "absent" and are accepted. The workspace itself is
+// resolved against the configured default by the handler.
 func (in listRepositoriesInput) Validate() string {
-	if in.Workspace == "" {
-		return "workspace is required"
-	}
 	if in.Role != nil && *in.Role != "" &&
 		*in.Role != roleOwner && *in.Role != roleAdmin &&
 		*in.Role != roleContributor && *in.Role != roleMember {
@@ -94,8 +92,8 @@ func (t *Tool) registerListRepositories(server *mcp.Server) {
 		Meta:        nil,
 		Annotations: tool.ReadOnlyAnnotations(title),
 		Description: "List Bitbucket repositories in a workspace with optional filters by name query (q), " +
-			"access role and sort, paginated. Returns summaries (slug, full_name, main branch, language, " +
-			"updated_on, html_url); use get_repository for clone URLs. role accepts owner, admin, contributor " +
+			"access role and sort, paginated." + t.workspaceHint() +
+			" Returns summaries (slug, full_name, main branch, language, updated_on, html_url); use get_repository for clone URLs. role accepts owner, admin, contributor " +
 			"or member; pagelen is 1-100 (default 25); page starts at 1.",
 		InputSchema:  nil,
 		Name:         "list_repositories",
@@ -120,6 +118,19 @@ func (t *Tool) handleListRepositories(
 		}, nil
 	}
 
+	workspace := t.resolveWorkspace(in.Workspace)
+	if workspace == "" {
+		return toolerr.Error(
+			"workspace is required; pass workspace explicitly or configure a default workspace",
+		), listRepositoriesOutput{
+			Page:         0,
+			Pagelen:      0,
+			Size:         0,
+			HasMore:      false,
+			Repositories: nil,
+		}, nil
+	}
+
 	page := in.Page
 	if page == nil {
 		page = new(defaultPage)
@@ -130,7 +141,7 @@ func (t *Tool) handleListRepositories(
 		pagelen = new(defaultPagelen)
 	}
 
-	result, err := t.client.ListRepositories(ctx, in.Workspace, bitbucket.RepositoryListQuery{
+	result, err := t.client.ListRepositories(ctx, workspace, bitbucket.RepositoryListQuery{
 		PaginationOptions: bitbucket.PaginationOptions{
 			Page:    page,
 			Pagelen: pagelen,

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -77,8 +78,8 @@ const (
 )
 
 // newTestSession builds a repos tool server over in-memory transports backed
-// by the given upstream handler.
-func newTestSession(t *testing.T, handler http.HandlerFunc) (*mcp.ClientSession, func()) {
+// by the given upstream handler and tool config.
+func newTestSession(t *testing.T, handler http.HandlerFunc, cfg repos.Config) (*mcp.ClientSession, func()) {
 	t.Helper()
 
 	upstream := httptest.NewServer(handler)
@@ -93,7 +94,7 @@ func newTestSession(t *testing.T, handler http.HandlerFunc) (*mcp.ClientSession,
 	}
 
 	server := mcp.NewServer(&mcp.Implementation{Name: "repos-test", Version: "0.0.0"}, nil)
-	repos.New(client).Register(server)
+	repos.New(client, cfg).Register(server)
 
 	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "repos-test-client", Version: "0.0.0"}, nil)
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
@@ -158,7 +159,7 @@ func TestToolsListPublishesSchemasAndReadOnlyHints(t *testing.T) {
 
 	session, cleanup := newTestSession(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
-	})
+	}, repos.Config{})
 	defer cleanup()
 
 	tools, err := session.ListTools(context.Background(), &mcp.ListToolsParams{})
@@ -183,6 +184,9 @@ func TestToolsListPublishesSchemasAndReadOnlyHints(t *testing.T) {
 		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
 			t.Errorf("tool %q missing ReadOnlyHint", tool.Name)
 		}
+		if !strings.Contains(tool.Description, "workspace is required") {
+			t.Errorf("tool %q description does not state workspace is required: %q", tool.Name, tool.Description)
+		}
 	}
 }
 
@@ -201,7 +205,7 @@ func TestListRepositoriesToolCall(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(repositoryListFixture))
-	})
+	}, repos.Config{})
 	defer cleanup()
 
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{
@@ -240,7 +244,7 @@ func TestGetRepositoryToolCall(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(repositoryFixture))
-	})
+	}, repos.Config{})
 	defer cleanup()
 
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{
@@ -288,7 +292,7 @@ func TestToolValidationErrorsNeverCallUpstream(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{"missing workspace", map[string]any{}, "missing properties"},
+		{"missing workspace", map[string]any{}, "workspace is required"},
 		{
 			"pagelen too large",
 			map[string]any{"workspace": "evotor", "pagelen": 101},
@@ -301,7 +305,7 @@ func TestToolValidationErrorsNeverCallUpstream(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			session, cleanup := newTestSession(t, handler)
+			session, cleanup := newTestSession(t, handler, repos.Config{})
 			defer cleanup()
 
 			result, err := session.CallTool(context.Background(), &mcp.CallToolParams{
@@ -328,7 +332,7 @@ func TestUpstreamNotFoundMapsToErrorResult(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"type":"error","error":{"message":"Repository not found"}}`))
-	})
+	}, repos.Config{})
 	defer cleanup()
 
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{
@@ -343,5 +347,74 @@ func TestUpstreamNotFoundMapsToErrorResult(t *testing.T) {
 	}
 	if got := resultText(t, result); !strings.Contains(got, "not found") {
 		t.Fatalf("error text = %q, want substring %q", got, "not found")
+	}
+}
+
+func TestDefaultWorkspaceUsedWhenOmitted(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+
+	var paths []string
+
+	session, cleanup := newTestSession(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/evotorretail") {
+			_, _ = w.Write([]byte(repositoryFixture))
+			return
+		}
+		_, _ = w.Write([]byte(repositoryListFixture))
+	}, repos.Config{DefaultWorkspace: "otherws"})
+	defer cleanup()
+
+	// Tool descriptions reflect the configured default workspace.
+	tools, err := session.ListTools(context.Background(), &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatalf("list tools: %v", err)
+	}
+	for _, tool := range tools.Tools {
+		if !strings.Contains(tool.Description, `"otherws"`) {
+			t.Errorf("tool %q description does not name the default workspace: %q", tool.Name, tool.Description)
+		}
+	}
+
+	call := func(name string, args map[string]any) {
+		t.Helper()
+
+		result, callErr := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+		if callErr != nil {
+			t.Fatalf("call %s: %v", name, callErr)
+		}
+		if result.IsError {
+			t.Fatalf("call %s: unexpected error result: %s", name, resultText(t, result))
+		}
+	}
+
+	// Omitted workspace falls back to the configured default for both tools.
+	call("list_repositories", map[string]any{})
+	call("get_repository", map[string]any{"repo_slug": "evotorretail"})
+
+	// An explicit workspace still wins over the default.
+	call("list_repositories", map[string]any{"workspace": "evotor"})
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	want := []string{
+		"/2.0/repositories/otherws",
+		"/2.0/repositories/otherws/evotorretail",
+		"/2.0/repositories/evotor",
+	}
+	if len(paths) != len(want) {
+		t.Fatalf("upstream paths = %v, want %v", paths, want)
+	}
+	for i := range want {
+		if paths[i] != want[i] {
+			t.Errorf("path[%d] = %q, want %q", i, paths[i], want[i])
+		}
 	}
 }

@@ -9,15 +9,13 @@ import (
 )
 
 type getRepositoryInput struct {
-	Workspace string `json:"workspace" jsonschema:"Bitbucket workspace slug, e.g. evotor"`
-	RepoSlug  string `json:"repo_slug" jsonschema:"repository URL slug within the workspace"`
+	Workspace *string `json:"workspace,omitempty" jsonschema:"Bitbucket workspace slug, e.g. evotor; empty uses the configured default workspace"`
+	RepoSlug  string  `json:"repo_slug"           jsonschema:"repository URL slug within the workspace"`
 }
 
-// Validate rejects invalid get_repository input before any HTTP call.
+// Validate rejects invalid get_repository input before any HTTP call. The
+// workspace itself is resolved against the configured default by the handler.
 func (in getRepositoryInput) Validate() string {
-	if in.Workspace == "" {
-		return "workspace is required"
-	}
 	if in.RepoSlug == "" {
 		return "repo_slug is required"
 	}
@@ -36,7 +34,8 @@ func (t *Tool) registerGetRepository(server *mcp.Server) {
 		Meta:        nil,
 		Annotations: tool.ReadOnlyAnnotations(title),
 		Description: "Get one Bitbucket repository by workspace and slug, including its clone URLs (SSH/HTTPS), " +
-			"main branch, language and timestamps. Use the clone URLs to clone locally; this server never clones.",
+			"main branch, language and timestamps." + t.workspaceHint() +
+			" Use the clone URLs to clone locally; this server never clones.",
 		InputSchema:  nil,
 		Name:         "get_repository",
 		OutputSchema: nil,
@@ -54,7 +53,16 @@ func (t *Tool) handleGetRepository(
 		return toolerr.Error(msg), getRepositoryOutput{Repository: zeroRepositoryDetail()}, nil
 	}
 
-	repository, err := t.client.GetRepository(ctx, in.Workspace, in.RepoSlug)
+	workspace := t.resolveWorkspace(in.Workspace)
+	if workspace == "" {
+		return toolerr.Error(
+			"workspace is required; pass workspace explicitly or configure a default workspace",
+		), getRepositoryOutput{
+			Repository: zeroRepositoryDetail(),
+		}, nil
+	}
+
+	repository, err := t.client.GetRepository(ctx, workspace, in.RepoSlug)
 	if err != nil {
 		return toolerr.Error(describe(err)), getRepositoryOutput{Repository: zeroRepositoryDetail()}, nil
 	}

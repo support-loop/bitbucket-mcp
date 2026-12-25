@@ -7,6 +7,7 @@ import (
 	"github.com/go-core-fx/healthfx"
 	"github.com/support-loop/bitbucket-mcp/internal/bitbucketfx"
 	"github.com/support-loop/bitbucket-mcp/internal/mcpserver"
+	"github.com/support-loop/bitbucket-mcp/internal/mcpserver/repos"
 	"github.com/support-loop/bitbucket-mcp/pkg/bitbucket"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -28,6 +29,7 @@ func TestModuleProvidesServer(t *testing.T) {
 			Token:   "test-token",
 			BaseURL: "https://api.bitbucket.org/2.0/",
 		}),
+		fx.Supply(repos.Config{DefaultWorkspace: "evotor"}),
 		fx.Provide(func() *http.Client { return http.DefaultClient }),
 		bitbucketfx.Module(),
 		mcpserver.Module(),

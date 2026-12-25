@@ -2,6 +2,8 @@
 package repos
 
 import (
+	"fmt"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/support-loop/bitbucket-mcp/internal/mcpserver/bitbucketerr"
 	"github.com/support-loop/bitbucket-mcp/internal/mcpserver/toolerr"
@@ -10,18 +12,40 @@ import (
 
 // Tool registers the repository read tools on an MCP server.
 type Tool struct {
-	client *bitbucket.Client
+	client           *bitbucket.Client
+	defaultWorkspace string
 }
 
 // New builds the repositories tool group on top of the shared Bitbucket client.
-func New(client *bitbucket.Client) *Tool {
-	return &Tool{client: client}
+func New(client *bitbucket.Client, cfg Config) *Tool {
+	return &Tool{client: client, defaultWorkspace: cfg.DefaultWorkspace}
 }
 
 // Register adds every repository tool to the server.
 func (t *Tool) Register(server *mcp.Server) {
 	t.registerListRepositories(server)
 	t.registerGetRepository(server)
+}
+
+// resolveWorkspace returns the explicit workspace when set, otherwise the
+// configured default (possibly empty). An explicit empty string counts as absent.
+func (t *Tool) resolveWorkspace(workspace *string) string {
+	if workspace != nil && *workspace != "" {
+		return *workspace
+	}
+
+	return t.defaultWorkspace
+}
+
+// workspaceHint is the description sentence about the workspace argument,
+// reflecting whether a default workspace is configured. It leads with a
+// space so callers can splice it mid-description.
+func (t *Tool) workspaceHint() string {
+	if t.defaultWorkspace != "" {
+		return fmt.Sprintf(" The default workspace is %q; omit workspace to use it.", t.defaultWorkspace)
+	}
+
+	return " workspace is required."
 }
 
 // describe maps the Bitbucket error taxonomy to a model-facing message.
