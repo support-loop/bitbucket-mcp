@@ -7,17 +7,17 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/capcom6/go-project-template/internal/commands"
 	"github.com/go-core-fx/healthfx"
 	"github.com/samber/lo"
+	"github.com/support-loop/bitbucket-mcp/internal/commands"
 	"github.com/urfave/cli/v3"
 )
 
 func Run(version healthfx.Version) {
 	app := &cli.Command{
-		Name:           "go-project-template",
-		Usage:          "Example Go project with HTTP server and Telegram bot",
-		Description:    "Example Go project with HTTP server and Telegram bot",
+		Name:           "bitbucket-mcp",
+		Usage:          "Bitbucket read-only MCP server",
+		Description:    "Read-only Bitbucket MCP server (HTTP) for the Support Loop agent",
 		Version:        version.Version,
 		DefaultCommand: "serve",
 		Flags:          []cli.Flag{},
